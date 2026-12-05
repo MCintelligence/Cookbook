@@ -91,6 +91,12 @@ const SAM_OTHER_ENGLISH = [
   (w: string, here: string, e: string) => `“${w}” came aboard from a ${e} port. This ship writes “${here}”.`,
   (w: string, here: string, e: string) => `Not wrong, just foreign: “${w}” is ${e}. We sail with “${here}”.`,
 ];
+/** A misspelling half the fleet makes: Sam has seen it a thousand times and knows the word meant. */
+const SAM_KNOWN = [
+  (w: string, meant: string) => `“${w}”? Every deckhand trips on that one. It’s “${meant}”.`,
+  (w: string, meant: string) => `Seen “${w}” a thousand times, never once right. “${meant}”, sailor.`,
+  (w: string, meant: string) => `Old trap, “${w}”. Steer for “${meant}”.`,
+];
 const SAM_APOSTROPHE = ['No apostrophe? Bold. Wrong, but bold.', 'Lost your apostrophe overboard, sailor. Hook it back on.', 'An apostrophe’s gone missing. Check the bilges.'];
 
 /** Peppery Pete, sweetly passive-aggressive, after the plain fact of what is wrong. */
@@ -174,6 +180,11 @@ const SALLY_ON: Record<string, ((w: string) => string)[]> = {
   'simpler-word': [() => 'Fancy talk, cool it down!', () => 'Darling, you don’t need big words to impress me.', () => 'So formal. Loosen your tie a little.'],
   'sticky-sentence': [() => 'Gloopy!', () => 'Sticky, hon. Too much glue, not enough flavour.', () => 'This one clings. Peel off a few little words.'],
   redundancy: [() => 'Double helping, hon.', () => 'You said it twice, darling. Once was plenty.', () => 'Saying it again won’t make me like it more.'],
+  inclusive: [
+    () => 'Careful, hon. That one can sting.',
+    () => 'Darling, words like that leave people out. Try a kinder one.',
+    () => 'Not everyone will hear that the way you meant it.',
+  ],
   'own-pattern': [
     (w) => `“${w}”, darling. It’s on your own list, so I’m only doing as I’m told.`,
     (w) => `You asked me to watch for “${w}”, hon. Caught one.`,
@@ -187,6 +198,7 @@ export function remark(issue: Issue, word: string): string {
   if (owner === 'sam') {
     if (issue.rule === 'name') return pick(SAM_NAME, word)(issue.suggestions[0] ?? 'they');
     if (issue.english) return pick(SAM_OTHER_ENGLISH, word)(word, issue.suggestions[0] ?? word, issue.english);
+    if (issue.known) return pick(SAM_KNOWN, word)(word, issue.suggestions[0] ?? word);
     if (/apostrophe|doesn’t/.test(issue.message)) return pick(SAM_APOSTROPHE, word);
     if (issue.name) return pick(SAM_NEW_NAME, word)(word);
     return pick(SAM_WORD, word)(word);
@@ -202,7 +214,7 @@ export function remark(issue: Issue, word: string): string {
   if (lines) {
     const line = pick(lines, word)(word);
     // Harper's own suggestions say what to change; Sally's words come first.
-    return issue.rule === 'harper-style' || issue.rule === 'simpler-word' || issue.rule === 'sticky-sentence' || issue.rule === 'redundancy' || (issue.rule === 'own-pattern' && issue.suggestions.length > 0) ? `${line} ${issue.message}` : line;
+    return issue.rule === 'harper-style' || issue.rule === 'simpler-word' || issue.rule === 'sticky-sentence' || issue.rule === 'redundancy' || issue.rule === 'inclusive' || (issue.rule === 'own-pattern' && issue.suggestions.length > 0) ? `${line} ${issue.message}` : line;
   }
   return `${pick(SALLY_ON['harper-style']!, word)(word)} ${issue.message}`;
 }

@@ -9,3 +9,6 @@ src-tauri/gen/schemas
 
 # Browser profiles left by local e2e runs
 prof*/
+
+# Sources for scripts/lexicon/build.mjs
+.cache

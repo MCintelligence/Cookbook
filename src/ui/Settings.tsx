@@ -185,6 +185,7 @@ const CHECK_HELP: Record<string, string> = {
   usage: 'Peppery Pete: “irregardless”, and “alright” outside speech.',
   OxfordComma: 'Spicy Sally: asks for a comma in “bread, butter, and jam”. Off at first, since house styles differ.',
   'own-pattern': 'Spicy Sally: the phrases on your own list, below.',
+  inclusive: 'Spicy Sally: words that can hurt or leave people out, with gentler ones. Never inside speech. Off at first.',
 };
 
 /**

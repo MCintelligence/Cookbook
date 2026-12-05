@@ -23,6 +23,8 @@ export interface Issue {
   name?: boolean;
   /** A word spelt the way another English spells it ("colour" in an American book): whose spelling it is. */
   english?: OtherEnglish;
+  /** A misspelling people make often, so Sam names the word meant straight away. */
+  known?: boolean;
 }
 
 /** What Ignore remembers: the word for spelling, the rule and its text for anything else. */
@@ -32,6 +34,10 @@ export function ignoreKey(issue: Pick<Issue, 'kind' | 'rule'>, text: string): st
 
 export interface Speller {
   correct(word: string): boolean;
+  /** The word meant, when this is a misspelling people are known to make (from Sam's lexicon, lexicon.ts). */
+  meant?(word: string): string | undefined;
+  /** This book's spelling, when the word is another English's spelling of it (from Sam's lexicon). */
+  otherSpelling?(word: string): { here: string; english: string } | null;
 }
 
 /** The word lists the proofreader spells with: see english.ts for the Englishes that use each. */
@@ -203,9 +209,19 @@ function missingApostrophe(issue: Issue, text: string): Issue {
 function anotherEnglish(issue: Issue, text: string, speller: Speller): Issue {
   if (issue.name || issue.suggestions.length > 0) return issue;
   const word = text.slice(issue.from, issue.to);
-  const other = otherEnglish(word, (w) => speller.correct(w));
-  if (!other) return issue;
-  return { ...issue, message: `“${word}” is the ${other.english} spelling. This book spells it “${other.here}”.`, suggestions: [other.here], english: other.english };
+  const other = speller.otherSpelling?.(word) ?? otherEnglish(word, (w) => speller.correct(w));
+  if (!other || !speller.correct(other.here)) return issue;
+  return { ...issue, message: `“${word}” is the ${other.english} spelling. This book spells it “${other.here}”.`, suggestions: [other.here], english: other.english as OtherEnglish };
+}
+
+/** "recieve", "occured", "definately": misspellings so common that Sam names the word meant at once. */
+function knownMisspelling(issue: Issue, text: string, speller: Speller): Issue {
+  if (issue.name || issue.suggestions.length > 0 || !speller.meant) return issue;
+  const word = text.slice(issue.from, issue.to);
+  const meant = speller.meant(word);
+  if (!meant || !speller.correct(meant)) return issue;
+  const fixed = /^\p{Lu}/u.test(word) ? meant[0]!.toUpperCase() + meant.slice(1) : meant;
+  return { ...issue, message: `“${word}” is a common misspelling of “${fixed}”.`, suggestions: [fixed], known: true };
 }
 
 /** Spelling and names together, with a name's near miss taking the place of a plain misspelling. */
@@ -214,7 +230,8 @@ export function checkSpelling(text: string, speller: Speller, names: string[], i
   const plain = spellingIssues(text, speller, ignored)
     .filter((s) => !near.some((n) => s.from < n.to && s.to > n.from))
     .map((s) => missingApostrophe(s, text))
-    .map((s) => anotherEnglish(s, text, speller));
+    .map((s) => anotherEnglish(s, text, speller))
+    .map((s) => knownMisspelling(s, text, speller));
   return [...near, ...plain].sort((a, b) => a.from - b.from);
 }
 

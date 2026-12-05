@@ -6,6 +6,8 @@ import { type Around, type Counts, countText, emptyCounts, fitter, parseCounts }
 import { combine, peteIssues } from './pete';
 import { NO_PATTERNS, type OwnPatterns, compilePatterns, ownPatternIssues, spareExceptions, withOwn } from './ownPatterns';
 import { isSentenceRule, styleIssues } from './style';
+import { type InclusiveTable, compileInclusive } from './inclusive';
+import { type FullSpeller, Lexicon, textOf, withLexicon } from './lexicon';
 import { moreCandidates } from './slips';
 import { supplementEntries } from './supplement';
 
@@ -27,7 +29,28 @@ export type Response = { id: number; result: unknown } | { id: number; error: st
 type Speller = ReturnType<typeof nspell>;
 
 const loaded = new Map<Dialect, Promise<{ aff: string; dic: string }>>();
-let ready: Promise<{ speller: Speller; names: string[] }> | null = null;
+let ready: Promise<{ speller: Speller; full: FullSpeller; names: string[] }> | null = null;
+/** Sam's own lexicon (lexicon.ts), loaded once; null if it can't be, and Hunspell carries on alone. */
+let lexicon: Promise<Lexicon | null> | null = null;
+
+/** Sally's inclusive-language list (inclusive.ts), loaded the first time a full review runs. */
+let inclusive: Promise<InclusiveTable | null> | null = null;
+
+function loadInclusive() {
+  inclusive ??= fetch(`${import.meta.env.BASE_URL}lexicon/en-inclusive.json`)
+    .then((r) => (r.ok ? r.json() : []))
+    .then(compileInclusive, () => null);
+  return inclusive;
+}
+
+function loadLexicon() {
+  lexicon ??= (async () => {
+    const get = (name: string) => fetch(`${import.meta.env.BASE_URL}lexicon/${name}`).then(async (r) => (r.ok ? textOf(new Uint8Array(await r.arrayBuffer())) : undefined));
+    const [words, errors, variants] = await Promise.all([get('en-words.txt.gz'), get('en-errors.txt.gz'), get('en-variants.txt.gz')]);
+    return words ? new Lexicon({ words, errors, variants }) : null;
+  })().catch(() => null);
+  return lexicon;
+}
 let config: { dialect: Dialect; words: string[] } = { dialect: 'en-US', words: [] };
 /** Harper is large, so it is only loaded the first time grammar is wanted. */
 let grammar: Promise<{ linter: LocalLinter; why: Record<string, string>; grammarIssues: typeof import('./grammar').grammarIssues; parsedIssues: typeof import('./parse').parsedIssues }> | null = null;
@@ -101,11 +124,11 @@ async function handle(req: Request): Promise<unknown> {
     answers.spelling.clear();
     answers.review.clear();
     generation++;
-    ready = files(req.dialect).then(({ aff, dic }) => {
+    ready = Promise.all([files(req.dialect), loadLexicon()]).then(([{ aff, dic }, lex]) => {
       const speller = nspell(aff, dic);
       for (const [word, model] of supplementEntries()) speller.add(word, model);
       for (const word of words) speller.add(word);
-      return { speller, names: req.names };
+      return { speller, full: withLexicon(speller, lex, req.dialect), names: req.names };
     });
     if (grammar) {
       const g = grammar;
@@ -128,34 +151,38 @@ async function handle(req: Request): Promise<unknown> {
     return null;
   }
   if (!ready) throw new Error('The proofreader is not set up yet.');
-  const { speller, names } = await ready;
+  const { speller, full, names } = await ready;
   if (req.type === 'suggest') {
     const word = req.word.replace(/’/g, "'");
     const books = await loadPairs();
     // Hunspell's own suggestions, and the words it stops short of (see slips.ts).
     const more = moreCandidates(word, {
-      isWord: (w) => speller.correct(w),
+      isWord: (w) => full.correct(w),
       often: (w) => (books.words.get(w) ?? 0) + (book.words.get(w) ?? 0),
       together: (a, b) => (books.pairs.get(`${a} ${b}`) ?? 0) + (book.pairs.get(`${a} ${b}`) ?? 0),
     });
-    const found = [...new Set([...speller.suggest(word), ...more.map((w) => matchCase(word, w))])];
-    return rankSuggestions(word, found, 6, found.length > 1 ? fitter(req.around, books, book) : undefined);
+    const meant = full.meant(word);
+    const found = [...new Set([...speller.suggest(word), ...more.map((w) => matchCase(word, w))])].filter((w) => full.offer(w));
+    const ranked = rankSuggestions(word, found, 6, found.length > 1 ? fitter(req.around, books, book) : undefined);
+    // A misspelling people make often has its word first.
+    return meant && full.correct(meant) ? [...new Set([matchCase(word, meant), ...ranked])].slice(0, 6) : ranked;
   }
   const store = req.review ? answers.review : answers.spelling;
   const from = generation;
   const known = req.texts.map((t) => store.get(t));
   const todo = req.texts.filter((_, i) => !known[i]);
   if (todo.length > 0) {
-    const spelling = todo.map((t): Issue[] => answers.spelling.get(t) ?? checkSpelling(t, speller, names));
+    const spelling = todo.map((t): Issue[] => answers.spelling.get(t) ?? checkSpelling(t, full, names));
     todo.forEach((t, i) => remember(answers.spelling, t, spelling[i]!, from));
     if (req.review) {
       const g = await loadGrammar();
       await grammarConfigured;
       const found = await g.grammarIssues(g.linter, todo, spelling, g.why);
       const counts = [await loadPairs(), book];
-      const isWord = (w: string) => speller.correct(w);
+      const kind = await loadInclusive();
+      const isWord = (w: string) => full.correct(w);
       const reviewed = todo.map((text, i) => {
-        const style = withOwn(styleIssues(text, names), ownPatternIssues(text, own));
+        const style = withOwn(styleIssues(text, names, kind), ownPatternIssues(text, own));
         return spareExceptions(text, combine(spelling[i]!, found[i]!, ownGrammar(peteIssues(text, isWord, counts), g.parsedIssues(text)), style, isSentenceRule), own);
       });
       todo.forEach((text, i) => remember(answers.review, text, reviewed[i]!, from));

@@ -1,0 +1,30 @@
+{
+  "entries": 588890,
+  "bySource": {
+    "esdb": 350052,
+    "geonames": 181889,
+    "cldr": 1040,
+    "wordnet": 95006
+  },
+  "okIn": {
+    "A": 402699,
+    "B": 402213,
+    "Z": 402242,
+    "C": 402692,
+    "D": 402951
+  },
+  "coreLowercase": 46645,
+  "names": 40062,
+  "places": 189436,
+  "phrases": 141207,
+  "abbreviations": 2438,
+  "esdbMisspellings": 5,
+  "predictedMisspellings": 203618,
+  "rare": 178914,
+  "rescuedByWordnet": 29626,
+  "wordnetSlipsSetAside": 159,
+  "variantRows": 9004,
+  "sensitiveTerms": 2443,
+  "inclusivePatterns": 253,
+  "inclusiveTerms": 455
+}

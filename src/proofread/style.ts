@@ -1,5 +1,6 @@
 import { dialogueRanges } from '../editor/dialogue';
 import { type Issue, words } from './check';
+import { type InclusiveTable, findInclusive } from './inclusive';
 import { CLICHES, FILLERS, FILLER_AFTER_GUARDS, FILLER_GUARDS, NOT_ECHOES, NOT_MANNER, NOT_PASSIVE, REDUNDANCIES, WORDY, listRegExp, shorterWay } from './styleLists';
 
 /**
@@ -20,6 +21,7 @@ export const STYLE_RULES: { id: string; label: string; why: string }[] = [
   { id: 'redundancy', label: 'Redundancies', why: 'Part of this phrase repeats the rest. The shorter version means the same.' },
   { id: 'OxfordComma', label: 'Oxford comma', why: 'A comma before the “and” that ends a list: “bread, butter, and jam”. Some house styles want it and some don’t, so this starts off.' },
   { id: 'own-pattern', label: 'Your own list', why: 'You put this on your own list in Cookbook Settings › Seasonings.' },
+  { id: 'inclusive', label: 'Inclusive language', why: 'Some words can hurt or leave people out, often without the writer meaning to. Speech is left alone, since characters say what characters say. This starts off.' },
 ];
 
 const WHY = Object.fromEntries(STYLE_RULES.map((r) => [r.id, r.why]));
@@ -130,11 +132,21 @@ function issue(from: number, to: number, rule: string, message: string, suggesti
 }
 
 /** Style issues in one paragraph. Story names are never counted as echoes or adverbs. */
-export function styleIssues(text: string, names: string[] = []): Issue[] {
+export function styleIssues(text: string, names: string[] = [], inclusive: InclusiveTable | null = null): Issue[] {
   const speech = dialogueRanges(text);
   const inSpeech = (from: number) => speech.some(([a, b]) => from >= a && from < b);
   const nameWords = new Set(names.flatMap((n) => n.toLowerCase().split(/\s+/)));
   const out: Issue[] = [];
+
+  if (inclusive) {
+    for (const f of findInclusive(text, inclusive, inSpeech)) {
+      const instead = f.entry.instead.slice(0, 3);
+      const say = instead.length ? ` Consider ${instead.map((i) => `“${i}”`).join(', ')}.` : '';
+      const found = issue(f.from, f.to, 'inclusive', `“${f.term}” can hurt or leave people out.${say}`, instead);
+      if (f.entry.note) found.why = `${f.entry.note} ${WHY['inclusive']}`;
+      out.push(found);
+    }
+  }
 
   for (const s of sentences(text)) {
     if (s.words >= STICKY_WORDS) {
@@ -193,7 +205,7 @@ export function styleIssues(text: string, names: string[] = []): Issue[] {
   });
 
   // One issue per stretch of text: the more specific rules win over adverbs and crutch words.
-  const order = ['redundancy', 'cliche', 'simpler-word', 'passive', 'crutch-word', 'adverb', 'echo'];
+  const order = ['inclusive', 'redundancy', 'cliche', 'simpler-word', 'passive', 'crutch-word', 'adverb', 'echo'];
   const sentenceRules = new Set(['sticky-sentence']);
   const kept: Issue[] = [];
   for (const i of [...out].sort((a, b) => order.indexOf(a.rule) - order.indexOf(b.rule))) {

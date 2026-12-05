@@ -116,7 +116,7 @@ export function moreCandidates(word: string, known: Known): string[] {
 
 // ---------- another English's spelling ----------
 
-export type OtherEnglish = 'British' | 'American';
+export type OtherEnglish = 'British' | 'American' | 'Canadian' | 'Australian';
 
 export interface Spelling {
   /** How this book's English spells the word. */

@@ -279,7 +279,9 @@ Each seasoning is one card: a remark in its own voice, its meter for the open pa
 
 Salty Sam spells in American, British, Canadian or Australian English. A recipe uses the English you chose in Set the Table (Cookbook Settings › General › Your English) until it picks its own in Cookbook Settings › Seasonings. New Zealand English uses the Australian word list; Irish, Indian and South African English use the British one.
 
-A word spelt the way another English spells it isn't called a mistake: in an American recipe Sam says “colour” is the British spelling and offers *color*, and in a British one he says the same of “realize” and offers *realise*.
+A word spelt the way another English spells it isn't called a mistake: in an American recipe Sam says “colour” is the British spelling and offers *color*, and in a British one he says the same of “realize” and offers *realise*. A misspelling people make often gets its word named at once: “occured” is a common misspelling of *occurred*.
+
+Spicy Sally can also mark words that can hurt or leave people out, with gentler ones to use. That check starts off; turn it on in Cookbook Settings › Seasonings. It never reads inside speech.
 
 Every character's and place's name counts as a word. Your own words go in \`dictionary.txt\` in the recipe's folder, one a line; Cookbook Settings › Seasonings shows them and can bring back every mark you removed.`,
   },

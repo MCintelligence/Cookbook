@@ -6,6 +6,7 @@ import { type Around, type Counts, countText, emptyCounts, fitter, parseCounts }
 import { combine, peteIssues } from './pete';
 import { NO_PATTERNS, type OwnPatterns, compilePatterns, ownPatternIssues, spareExceptions, withOwn } from './ownPatterns';
 import { isSentenceRule, styleIssues } from './style';
+import { moreCandidates } from './slips';
 import { supplementEntries } from './supplement';
 
 /**
@@ -130,8 +131,15 @@ async function handle(req: Request): Promise<unknown> {
   const { speller, names } = await ready;
   if (req.type === 'suggest') {
     const word = req.word.replace(/’/g, "'");
-    const found = speller.suggest(word);
-    return rankSuggestions(word, found, 6, found.length > 1 ? fitter(req.around, await loadPairs(), book) : undefined);
+    const books = await loadPairs();
+    // Hunspell's own suggestions, and the words it stops short of (see slips.ts).
+    const more = moreCandidates(word, {
+      isWord: (w) => speller.correct(w),
+      often: (w) => (books.words.get(w) ?? 0) + (book.words.get(w) ?? 0),
+      together: (a, b) => (books.pairs.get(`${a} ${b}`) ?? 0) + (book.pairs.get(`${a} ${b}`) ?? 0),
+    });
+    const found = [...new Set([...speller.suggest(word), ...more.map((w) => matchCase(word, w))])];
+    return rankSuggestions(word, found, 6, found.length > 1 ? fitter(req.around, books, book) : undefined);
   }
   const store = req.review ? answers.review : answers.spelling;
   const from = generation;
@@ -158,6 +166,13 @@ async function handle(req: Request): Promise<unknown> {
     return req.texts.map((t, i) => known[i] ?? fresh.get(t)!);
   }
   return known as Issue[][];
+}
+
+/** A suggestion in the typed word's case: "Tounge" gets "Tongue", "ALOT" gets "A LOT". */
+function matchCase(typed: string, word: string): string {
+  if (typed.length > 1 && typed === typed.toUpperCase()) return word.toUpperCase();
+  if (/^\p{Lu}/u.test(typed)) return word[0]!.toUpperCase() + word.slice(1);
+  return word;
 }
 
 /** Pete's word rules first; the sentence reader adds what they didn't already mark. */

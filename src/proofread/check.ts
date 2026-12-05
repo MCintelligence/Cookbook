@@ -1,3 +1,5 @@
+import { type OtherEnglish, otherEnglish, slipCost } from './slips';
+
 /**
  * The proofreader's checks that need no engine of their own: spelling (with
  * a Hunspell speller passed in) and story names. Everything works on a
@@ -19,6 +21,8 @@ export interface Issue {
   why?: string;
   /** An unknown word with a capital in mid-sentence: most likely a name, so it is marked softly. */
   name?: boolean;
+  /** A word spelt the way another English spells it ("colour" in an American book): whose spelling it is. */
+  english?: OtherEnglish;
 }
 
 /** What Ignore remembers: the word for spelling, the rule and its text for anything else. */
@@ -191,29 +195,44 @@ function missingApostrophe(issue: Issue, text: string): Issue {
   return { ...issue, message: `“${word}” needs an apostrophe.`, suggestions: [fixed] };
 }
 
+/**
+ * "colour" in an American book, "realize" in a British one: not a mistake but
+ * another English's spelling, so Sam says whose and offers this book's. A
+ * likely name is left as it is, so "Lincoln Center" stays Lincoln Center.
+ */
+function anotherEnglish(issue: Issue, text: string, speller: Speller): Issue {
+  if (issue.name || issue.suggestions.length > 0) return issue;
+  const word = text.slice(issue.from, issue.to);
+  const other = otherEnglish(word, (w) => speller.correct(w));
+  if (!other) return issue;
+  return { ...issue, message: `“${word}” is the ${other.english} spelling. This book spells it “${other.here}”.`, suggestions: [other.here], english: other.english };
+}
+
 /** Spelling and names together, with a name's near miss taking the place of a plain misspelling. */
 export function checkSpelling(text: string, speller: Speller, names: string[], ignored: Set<string> = new Set()): Issue[] {
   const near = nameIssues(text, names, speller).filter((i) => !ignored.has(text.slice(i.from, i.to)));
   const plain = spellingIssues(text, speller, ignored)
     .filter((s) => !near.some((n) => s.from < n.to && s.to > n.from))
-    .map((s) => missingApostrophe(s, text));
+    .map((s) => missingApostrophe(s, text))
+    .map((s) => anotherEnglish(s, text, speller));
   return [...near, ...plain].sort((a, b) => a.from - b.from);
 }
 
 const sorted = (w: string) => [...w.toLowerCase()].sort().join('');
 
 /**
- * What one more edit costs against how well a suggestion fits (in natural
- * logs): one letter further off, it has to be about 150 times likelier where
- * it stands to come first.
+ * What one more slip costs against how well a suggestion fits (in natural
+ * logs): one ordinary slip further off, it has to be about 150 times likelier
+ * where it stands to come first. Slips are weighed by slipCost in slips.ts.
  */
 const EDIT_COST = 5;
 
 /**
- * Hunspell's suggestions, best first: the fewest edits (a swap of two
- * letters counts as one), then the same letters rearranged, so "teh" offers
- * "the" before "ten". Acronyms only for words in capitals, and names after
- * ordinary words when the word is in lower case. With `fit` (see
+ * Suggestions, best first: the cheapest slips (see slipCost: letters in the
+ * wrong order, a neighbouring key or a doubled letter cost less than any other
+ * edit), then the same letters rearranged, so "teh" offers "the" before "ten"
+ * and "grammer" offers "grammar" before "crammer". Acronyms only for words in
+ * capitals, and names after ordinary words when the word is in lower case. With `fit` (see
  * context.ts), how well each suggestion fits the words around it is weighed
  * against its edits, so "the stroe was" offers "store" before "strobe".
  */
@@ -223,7 +242,7 @@ export function rankSuggestions(word: string, suggestions: string[], limit = 6, 
   return suggestions
     .filter((s) => shouting || !(s.length > 1 && s === s.toUpperCase()))
     .map((s, i) => {
-      const edits = editDistance(word.toLowerCase(), s.toLowerCase());
+      const edits = slipCost(word, s);
       const anagram = sorted(s) === sorted(word) ? 0 : 1;
       // Letters typed in the wrong order are the likeliest slip, so they count as half an edit against the fit.
       const cost = fit ? EDIT_COST * (edits - (1 - anagram) / 2) - fit(s) : edits;

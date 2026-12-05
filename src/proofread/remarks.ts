@@ -85,6 +85,12 @@ const SAM_NEW_NAME = [
   (w: string) => `Never heard of “${w}”. If that’s a name, sign them on.`,
   (w: string) => `“${w}” isn’t in my book. A name, is it? Then write it in.`,
 ];
+/** A word spelt the way another English spells it: not wrong, just from another port. */
+const SAM_OTHER_ENGLISH = [
+  (w: string, here: string, e: string) => `“${w}”? That’s ${e} spelling, sailor. In these waters it’s “${here}”.`,
+  (w: string, here: string, e: string) => `“${w}” came aboard from a ${e} port. This ship writes “${here}”.`,
+  (w: string, here: string, e: string) => `Not wrong, just foreign: “${w}” is ${e}. We sail with “${here}”.`,
+];
 const SAM_APOSTROPHE = ['No apostrophe? Bold. Wrong, but bold.', 'Lost your apostrophe overboard, sailor. Hook it back on.', 'An apostrophe’s gone missing. Check the bilges.'];
 
 /** Peppery Pete, sweetly passive-aggressive, after the plain fact of what is wrong. */
@@ -180,6 +186,7 @@ export function remark(issue: Issue, word: string): string {
   const owner = ownerOf(issue);
   if (owner === 'sam') {
     if (issue.rule === 'name') return pick(SAM_NAME, word)(issue.suggestions[0] ?? 'they');
+    if (issue.english) return pick(SAM_OTHER_ENGLISH, word)(word, issue.suggestions[0] ?? word, issue.english);
     if (/apostrophe|doesn’t/.test(issue.message)) return pick(SAM_APOSTROPHE, word);
     if (issue.name) return pick(SAM_NEW_NAME, word)(word);
     return pick(SAM_WORD, word)(word);
